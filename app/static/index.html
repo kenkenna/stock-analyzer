@@ -183,6 +183,98 @@
       line-height: 1.6;
     }
 
+    .review-score {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .review-score .value {
+      font-size: 1.8rem;
+      font-weight: 800;
+      color: #58a6ff;
+    }
+    .review-score .label {
+      font-size: 0.78rem;
+      color: #8b949e;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+    }
+    .review-summary {
+      margin-bottom: 10px;
+      line-height: 1.7;
+      color: #e6edf3;
+    }
+    .review-grid {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .review-group {
+      flex: 1;
+      min-width: 220px;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .review-group h3 {
+      font-size: 0.78rem;
+      color: #8b949e;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+    }
+    .review-group ul {
+      list-style: none;
+    }
+    .review-group li {
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: #c9d1d9;
+      padding: 3px 0 3px 12px;
+      position: relative;
+    }
+    .review-group li::before {
+      content: '•';
+      position: absolute;
+      left: 0;
+      color: #8b949e;
+    }
+
+    .decision-stance {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+      color: #3fb950;
+    }
+    .decision-section {
+      margin-top: 10px;
+    }
+    .decision-section h3 {
+      font-size: 0.78rem;
+      color: #8b949e;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+    }
+    .decision-section ul {
+      list-style: none;
+    }
+    .decision-section li {
+      font-size: 0.86rem;
+      line-height: 1.55;
+      color: #c9d1d9;
+      padding: 3px 0 3px 12px;
+      position: relative;
+    }
+    .decision-section li::before {
+      content: '•';
+      position: absolute;
+      left: 0;
+      color: #8b949e;
+    }
+
     /* 分析根拠 */
     .basis { font-size: 0.82rem; color: #8b949e; line-height: 1.7; background: #0d1117; border-radius: 8px; padding: 12px 16px; }
 
@@ -330,6 +422,42 @@
     </div>
 
     <div class="result-card">
+      <h2>週末予測レビュー</h2>
+      <div class="review-score">
+        <span class="value" id="rReviewScore">—</span>
+        <span class="label">Prediction Fit Score</span>
+      </div>
+      <div class="review-summary" id="rReviewSummary"></div>
+      <div class="review-grid">
+        <div class="review-group">
+          <h3>当たったポイント</h3>
+          <ul id="rMatchedPoints"></ul>
+        </div>
+        <div class="review-group">
+          <h3>外れたポイント</h3>
+          <ul id="rMissedPoints"></ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="result-card">
+      <h2>意思決定サポート</h2>
+      <div class="decision-stance" id="rDecisionStance"></div>
+      <div class="decision-section">
+        <h3>根拠</h3>
+        <ul id="rDecisionReasons"></ul>
+      </div>
+      <div class="decision-section">
+        <h3>次のアクション</h3>
+        <ul id="rDecisionActions"></ul>
+      </div>
+      <div class="decision-section">
+        <h3>無効化条件</h3>
+        <ul id="rDecisionInvalidation"></ul>
+      </div>
+    </div>
+
+    <div class="result-card">
       <h2>注目ポイント</h2>
       <ul class="watch-list" id="rWatchPoints"></ul>
     </div>
@@ -440,6 +568,18 @@
         <ul class="scenario-list">${(s.key_risks ?? []).map(r => `<li>${r}</li>`).join('')}</ul>
       </div>
     `).join('');
+
+    const review = d.forecast_review ?? {};
+    document.getElementById('rReviewScore').textContent = Number.isInteger(review.confidence_score) ? `${review.confidence_score}` : '—';
+    document.getElementById('rReviewSummary').textContent = review.summary ?? '—';
+    document.getElementById('rMatchedPoints').innerHTML = (review.matched_points ?? []).map(p => `<li>${p}</li>`).join('') || '<li>—</li>';
+    document.getElementById('rMissedPoints').innerHTML = (review.missed_points ?? []).map(p => `<li>${p}</li>`).join('') || '<li>—</li>';
+
+    const decision = d.decision_support ?? {};
+    document.getElementById('rDecisionStance').textContent = decision.stance ? `推奨スタンス: ${decision.stance}` : '推奨スタンス: —';
+    document.getElementById('rDecisionReasons').innerHTML = (decision.reasons ?? []).map(v => `<li>${v}</li>`).join('') || '<li>—</li>';
+    document.getElementById('rDecisionActions').innerHTML = (decision.next_actions ?? []).map(v => `<li>${v}</li>`).join('') || '<li>—</li>';
+    document.getElementById('rDecisionInvalidation').innerHTML = (decision.invalidation_conditions ?? []).map(v => `<li>${v}</li>`).join('') || '<li>—</li>';
 
     document.getElementById('rWatchPoints').innerHTML = (d.recommended_watch_points ?? []).map(p => `<li>${p}</li>`).join('');
     document.getElementById('rBasis').textContent = d.analysis_basis;

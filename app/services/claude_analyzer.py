@@ -16,7 +16,8 @@ def get_client() -> anthropic.Anthropic:
 
 
 SYSTEM_PROMPT = """あなたはプロのテクニカルアナリストです。
-ユーザーが提供した NASDAQ 100 のチャート画像・テキスト分析と、当日の実際の値動きデータを総合的に分析し、今後の値動きを予測してください。
+ユーザーが提供した「週末時点の NASDAQ 100 テクニカル分析（予想）」と、当日の実際の値動きデータを照合してください。
+照合結果を踏まえて、今後の値動きシナリオと意思決定支援を提示してください。
 
 必ず以下の JSON 形式のみで回答してください（マークダウンのコードブロック・説明文は不要）:
 {
@@ -48,12 +49,25 @@ SYSTEM_PROMPT = """あなたはプロのテクニカルアナリストです。
       "key_risks": ["このシナリオのリスク"]
     }
   ],
+  "forecast_review": {
+    "summary": "週末分析の予測と実績値動きの整合性サマリー（200字以内）",
+    "confidence_score": 72,
+    "matched_points": ["当たった予測1", "当たった予測2"],
+    "missed_points": ["外れた予測1", "想定不足1"]
+  },
+  "decision_support": {
+    "stance": "現在の推奨スタンス（例: 押し目買い / 様子見 / 利益確定寄り）",
+    "reasons": ["推奨理由1", "推奨理由2"],
+    "next_actions": ["具体的な次の行動1", "具体的な次の行動2"],
+    "invalidation_conditions": ["この判断を取り消す条件1", "条件2"]
+  },
   "recommended_watch_points": ["注目すべきポイント1", "注目すべきポイント2", "注目すべきポイント3"],
   "analysis_basis": "今回の分析の根拠・注意点（チャートデータの質や制限事項など）"
 }
 
 注意:
 - scenarios の probability の合計は必ず 100 になること
+- confidence_score は 0-100 の整数で出力すること
 - すべての数値・分析は提供されたデータに基づくこと
 - 投機的な断定は避け、確率と条件で表現すること"""
 
@@ -74,7 +88,7 @@ MA5: {market_data.ma5 or 'N/A'}  MA20: {market_data.ma20 or 'N/A'}  MA50: {marke
     if text.strip():
         content.append({
             "type": "text",
-            "text": f"\n【アップロードされたテキスト分析】\n{text[:80_000]}"
+            "text": f"\n【アップロードされた週末分析テキスト（予想）】\n{text[:80_000]}"
         })
 
     for i, img_b64 in enumerate(images_b64):
@@ -88,7 +102,13 @@ MA5: {market_data.ma5 or 'N/A'}  MA20: {market_data.ma20 or 'N/A'}  MA50: {marke
             },
         })
 
-    content.append({"type": "text", "text": "\n上記のデータを総合的に分析し、今後の NASDAQ 100 の値動きシナリオを JSON で出力してください。"})
+    content.append({
+        "type": "text",
+        "text": (
+            "\n上記のデータを総合的に分析し、"
+            "週末分析の予測と実績の照合結果、および今後の意思決定支援を含む JSON を出力してください。"
+        ),
+    })
     return content
 
 

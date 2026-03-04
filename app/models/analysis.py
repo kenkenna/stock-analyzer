@@ -26,10 +26,26 @@ class Scenario(BaseModel):
     key_risks: list[str]
 
 
+class ForecastReview(BaseModel):
+    summary: str
+    confidence_score: int  # 0-100
+    matched_points: list[str]
+    missed_points: list[str]
+
+
+class DecisionSupport(BaseModel):
+    stance: str  # "押し目買い", "様子見", "利益確定寄り" など
+    reasons: list[str]
+    next_actions: list[str]
+    invalidation_conditions: list[str]
+
+
 class TechnicalAnalysisResult(BaseModel):
     market_data: MarketData
     current_situation: str
     key_levels: dict[str, list[str]]  # {"support": [...], "resistance": [...]}
     scenarios: list[Scenario]         # 強気/弱気/中立
+    forecast_review: ForecastReview
+    decision_support: DecisionSupport
     recommended_watch_points: list[str]
     analysis_basis: str

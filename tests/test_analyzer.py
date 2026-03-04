@@ -8,7 +8,13 @@ from datetime import datetime, timezone
 from fastapi.testclient import TestClient
 from unittest.mock import AsyncMock, patch
 from app.main import app
-from app.models.analysis import MarketData, Scenario, TechnicalAnalysisResult
+from app.models.analysis import (
+    DecisionSupport,
+    ForecastReview,
+    MarketData,
+    Scenario,
+    TechnicalAnalysisResult,
+)
 
 client = TestClient(app)
 
@@ -55,6 +61,18 @@ MOCK_RESULT = TechnicalAnalysisResult(
             key_risks=["方向感の欠如"],
         ),
     ],
+    forecast_review=ForecastReview(
+        summary="押し目形成後の反発想定は概ね一致した一方、上値到達速度は想定を下回った。",
+        confidence_score=74,
+        matched_points=["主要サポート帯での反発", "出来高増加を伴う上昇"],
+        missed_points=["20,000の早期突破は未達", "高値圏での持続力を過大評価"],
+    ),
+    decision_support=DecisionSupport(
+        stance="様子見",
+        reasons=["上値抵抗帯に接近", "短期モメンタム鈍化"],
+        next_actions=["20,000突破時に段階的に買い増し", "19,500割れでリスク縮小"],
+        invalidation_conditions=["出来高を伴う20,000明確突破", "19,500終値割れが連続"],
+    ),
     recommended_watch_points=["20,000 の節目突破の有無", "出来高の変化"],
     analysis_basis="アップロードされたチャートと当日の値動きを基に分析。",
 )
@@ -88,6 +106,8 @@ def test_analyze_nasdaq_pdf(mock_extract, mock_analyze, mock_market):
     data = response.json()
     assert "current_situation" in data
     assert "scenarios" in data
+    assert "forecast_review" in data
+    assert "decision_support" in data
     assert len(data["scenarios"]) == 3
 
 
