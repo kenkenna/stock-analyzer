@@ -6,8 +6,8 @@ from fastapi.responses import FileResponse
 from app.api.routes.analyze import router as analyze_router
 
 app = FastAPI(
-    title="Stock Report Analyzer",
-    description="PDFや文章の投資レポートをClaude AIで銘柄・センチメント分析するAPI",
+    title="NASDAQ 100 テクニカル分析",
+    description="NASDAQ 100 のチャート PDF と最新値動きを Claude AI で総合分析し、今後のシナリオを予測するAPI",
     version="0.1.0",
 )
 

@@ -1,24 +1,45 @@
-import PyPDF2
-import io
-from fastapi import UploadFile, HTTPException
+import base64
+
+import fitz  # pymupdf
+from fastapi import HTTPException, UploadFile
 
 
-async def extract_text_from_pdf(file: UploadFile) -> str:
+MAX_PAGES = 10
+RENDER_DPI = 150  # 品質とサイズのバランス
+
+
+async def extract_from_pdf(file: UploadFile) -> tuple[str, list[str]]:
+    """PDF からテキストと画像（base64）を抽出する。
+
+    Returns:
+        (extracted_text, list_of_base64_png_images)
+    """
     content = await file.read()
     try:
-        reader = PyPDF2.PdfReader(io.BytesIO(content))
-        pages = [page.extract_text() or "" for page in reader.pages]
-        text = "\n\n".join(pages).strip()
-        if not text:
-            raise HTTPException(status_code=422, detail="PDFからテキストを抽出できませんでした（スキャン画像PDFは未対応）")
-        return text
-    except PyPDF2.errors.PdfReadError as e:
+        doc = fitz.open(stream=content, filetype="pdf")
+    except Exception as e:
         raise HTTPException(status_code=422, detail=f"PDFの読み込みに失敗しました: {e}")
 
+    texts: list[str] = []
+    images_b64: list[str] = []
+    page_count = min(len(doc), MAX_PAGES)
 
-async def extract_text_from_txt(file: UploadFile) -> str:
-    content = await file.read()
-    try:
-        return content.decode("utf-8")
-    except UnicodeDecodeError:
-        return content.decode("shift-jis", errors="replace")
+    mat = fitz.Matrix(RENDER_DPI / 72, RENDER_DPI / 72)
+
+    for i in range(page_count):
+        page = doc[i]
+
+        text = page.get_text().strip()
+        if text:
+            texts.append(text)
+
+        pix = page.get_pixmap(matrix=mat)
+        img_bytes = pix.tobytes("png")
+        images_b64.append(base64.b64encode(img_bytes).decode("utf-8"))
+
+    doc.close()
+
+    if not images_b64:
+        raise HTTPException(status_code=422, detail="PDFからページを取得できませんでした")
+
+    return "\n\n".join(texts), images_b64

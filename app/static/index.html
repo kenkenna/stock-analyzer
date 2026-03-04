@@ -1,361 +1,471 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Stock Report Analyzer</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NASDAQ 100 テクニカル分析</title>
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: #0f1117;
-      color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
       min-height: 100vh;
-      padding: 2rem;
     }
 
-    h1 {
-      font-size: 1.6rem;
-      font-weight: 700;
-      margin-bottom: 0.25rem;
-      background: linear-gradient(90deg, #60a5fa, #a78bfa);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+    header {
+      background: linear-gradient(135deg, #1c2a3a 0%, #0d1117 100%);
+      border-bottom: 1px solid #21262d;
+      padding: 20px 32px;
     }
+    header h1 { font-size: 1.4rem; font-weight: 700; color: #58a6ff; }
+    header span { font-size: 0.85rem; color: #8b949e; }
 
-    .subtitle {
-      color: #64748b;
-      font-size: 0.875rem;
-      margin-bottom: 2rem;
+    .container { max-width: 960px; margin: 0 auto; padding: 28px 20px; }
+
+    /* 現在値パネル */
+    .market-panel {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 24px;
     }
+    .market-inner { display: flex; align-items: center; gap: 32px; flex-wrap: wrap; }
+    .market-price { font-size: 2rem; font-weight: 700; color: #e6edf3; }
+    .market-change.up { color: #3fb950; }
+    .market-change.down { color: #f85149; }
+    .market-change { font-size: 1.1rem; font-weight: 600; }
+    .market-meta { display: flex; gap: 24px; flex-wrap: wrap; }
+    .market-item { display: flex; flex-direction: column; gap: 2px; }
+    .market-item label { font-size: 0.72rem; color: #8b949e; text-transform: uppercase; letter-spacing: .05em; }
+    .market-item span { font-size: 0.9rem; color: #e6edf3; }
+    .market-loading { color: #8b949e; font-size: 0.9rem; }
+    .refresh-btn {
+      margin-left: auto;
+      background: none;
+      border: 1px solid #30363d;
+      color: #8b949e;
+      padding: 6px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      transition: border-color .2s, color .2s;
+    }
+    .refresh-btn:hover { border-color: #58a6ff; color: #58a6ff; }
 
-    /* ---- Drop Zone ---- */
-    #drop-zone {
-      border: 2px dashed #334155;
-      border-radius: 1rem;
-      padding: 3rem 2rem;
+    /* アップロードエリア */
+    .upload-card {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 12px;
+      padding: 28px;
+      margin-bottom: 24px;
+    }
+    .upload-card h2 { font-size: 1rem; margin-bottom: 16px; color: #8b949e; font-weight: 600; }
+    .drop-zone {
+      border: 2px dashed #30363d;
+      border-radius: 10px;
+      padding: 40px 20px;
       text-align: center;
       cursor: pointer;
-      transition: border-color 0.2s, background 0.2s;
-      background: #1e293b;
-      margin-bottom: 1.5rem;
+      transition: border-color .2s, background .2s;
     }
-
-    #drop-zone.drag-over {
-      border-color: #60a5fa;
-      background: #1e3a5f;
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: #58a6ff;
+      background: rgba(88,166,255,.05);
     }
+    .drop-zone p { color: #8b949e; font-size: 0.9rem; margin-bottom: 12px; }
+    .drop-zone .drop-icon { font-size: 2.5rem; margin-bottom: 10px; }
+    #fileInput { display: none; }
+    .file-selected { margin-top: 10px; font-size: 0.85rem; color: #3fb950; }
 
-    #drop-zone .icon { font-size: 3rem; margin-bottom: 0.75rem; }
-    #drop-zone p { color: #94a3b8; font-size: 0.95rem; }
-    #drop-zone strong { color: #cbd5e1; }
-
-    #file-input { display: none; }
-
-    .btn {
-      display: inline-block;
-      margin-top: 1rem;
-      padding: 0.5rem 1.25rem;
-      border-radius: 0.5rem;
-      border: 1px solid #475569;
-      background: #1e293b;
-      color: #cbd5e1;
+    .analyze-btn {
+      margin-top: 18px;
+      width: 100%;
+      background: #1f6feb;
+      color: #fff;
+      border: none;
+      padding: 13px;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
       cursor: pointer;
-      font-size: 0.875rem;
-      transition: background 0.15s;
+      transition: background .2s;
     }
-    .btn:hover { background: #2d3f55; }
+    .analyze-btn:hover:not(:disabled) { background: #388bfd; }
+    .analyze-btn:disabled { background: #21262d; color: #484f58; cursor: not-allowed; }
 
-    /* ---- Status ---- */
-    #status {
+    /* ローディング */
+    .loading {
       display: none;
-      align-items: center;
-      gap: 0.75rem;
-      padding: 1rem 1.25rem;
-      background: #1e293b;
-      border-radius: 0.75rem;
-      margin-bottom: 1.5rem;
-      font-size: 0.9rem;
-      color: #94a3b8;
+      text-align: center;
+      padding: 40px;
+      color: #8b949e;
     }
-
     .spinner {
-      width: 1.25rem;
-      height: 1.25rem;
-      border: 2px solid #334155;
-      border-top-color: #60a5fa;
+      width: 40px; height: 40px;
+      border: 3px solid #21262d;
+      border-top-color: #58a6ff;
       border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-      flex-shrink: 0;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 14px;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* ---- Dashboard ---- */
-    #dashboard { display: none; }
-
-    .card {
-      background: #1e293b;
-      border-radius: 1rem;
-      padding: 1.25rem 1.5rem;
-      margin-bottom: 1.25rem;
+    /* 結果パネル */
+    #results { display: none; }
+    .result-card {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
     }
+    .result-card h2 { font-size: 1rem; color: #8b949e; margin-bottom: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 
-    .card-title {
-      font-size: 0.75rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #64748b;
-      margin-bottom: 0.75rem;
-    }
+    .situation { line-height: 1.7; color: #e6edf3; }
 
-    /* Sentiment badge */
-    .badge {
+    /* 重要レベル */
+    .levels-grid { display: flex; gap: 16px; flex-wrap: wrap; }
+    .level-group { flex: 1; min-width: 180px; }
+    .level-group h3 { font-size: 0.8rem; font-weight: 600; margin-bottom: 8px; }
+    .level-group.support h3 { color: #3fb950; }
+    .level-group.resistance h3 { color: #f85149; }
+    .level-tag {
       display: inline-block;
-      padding: 0.25rem 0.75rem;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 600;
+      background: #21262d;
+      border-radius: 6px;
+      padding: 4px 10px;
+      margin: 3px;
+      font-size: 0.85rem;
+      font-family: 'Courier New', monospace;
     }
-    .badge.bullish  { background: #14532d; color: #4ade80; }
-    .badge.bearish  { background: #450a0a; color: #f87171; }
-    .badge.neutral  { background: #1e3a5f; color: #60a5fa; }
+    .level-group.support .level-tag { border-left: 3px solid #3fb950; }
+    .level-group.resistance .level-tag { border-left: 3px solid #f85149; }
 
-    .sentiment-row {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-    }
-
-    .summary-text { line-height: 1.7; color: #cbd5e1; font-size: 0.95rem; }
-
-    /* Stocks table */
-    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
-    th {
-      text-align: left;
-      padding: 0.5rem 0.75rem;
-      color: #64748b;
-      border-bottom: 1px solid #334155;
-      font-weight: 600;
-    }
-    td { padding: 0.75rem; border-bottom: 1px solid #1e293b; vertical-align: top; }
-    tr:last-child td { border-bottom: none; }
-    tr:hover td { background: #263448; }
-
-    .confidence-bar {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .bar-bg {
+    /* シナリオ */
+    .scenarios-grid { display: flex; gap: 14px; flex-wrap: wrap; }
+    .scenario-card {
       flex: 1;
-      height: 6px;
-      background: #334155;
-      border-radius: 999px;
-      overflow: hidden;
+      min-width: 220px;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 18px;
     }
-    .bar-fill {
-      height: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, #3b82f6, #8b5cf6);
-    }
-    .bar-label { font-size: 0.75rem; color: #64748b; width: 2.5rem; text-align: right; }
+    .scenario-card.bullish { border-top: 3px solid #3fb950; }
+    .scenario-card.bearish { border-top: 3px solid #f85149; }
+    .scenario-card.neutral  { border-top: 3px solid #58a6ff; }
+    .scenario-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .scenario-label { font-weight: 700; font-size: 1rem; }
+    .scenario-card.bullish .scenario-label { color: #3fb950; }
+    .scenario-card.bearish .scenario-label { color: #f85149; }
+    .scenario-card.neutral  .scenario-label { color: #58a6ff; }
+    .scenario-prob { font-size: 1.4rem; font-weight: 800; }
+    .scenario-prob span { font-size: 0.75rem; color: #8b949e; }
+    .scenario-target { font-size: 0.8rem; color: #8b949e; margin-bottom: 12px; }
+    .scenario-target strong { color: #e6edf3; }
+    .scenario-section-title { font-size: 0.72rem; text-transform: uppercase; letter-spacing: .06em; color: #8b949e; margin: 8px 0 4px; }
+    .scenario-list { list-style: none; }
+    .scenario-list li { font-size: 0.82rem; color: #c9d1d9; padding: 3px 0 3px 12px; position: relative; line-height: 1.5; }
+    .scenario-list li::before { content: '•'; position: absolute; left: 0; color: #8b949e; }
 
-    .key-points { color: #94a3b8; margin-top: 0.25rem; font-size: 0.8rem; }
-    .key-points li { margin-left: 1rem; margin-top: 0.2rem; }
-
-    /* Tags */
-    .tags { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-    .tag {
-      padding: 0.25rem 0.75rem;
-      border-radius: 0.375rem;
-      font-size: 0.8rem;
-      background: #0f2942;
-      color: #93c5fd;
-      border: 1px solid #1d4ed8;
-    }
-    .tag.risk {
-      background: #3b0a0a;
-      color: #fca5a5;
-      border-color: #7f1d1d;
+    /* 注目ポイント */
+    .watch-list { list-style: none; }
+    .watch-list li {
+      padding: 10px 14px;
+      background: #0d1117;
+      border-radius: 8px;
+      margin-bottom: 8px;
+      border-left: 3px solid #58a6ff;
+      font-size: 0.88rem;
+      line-height: 1.6;
     }
 
-    /* Source */
-    .source-label {
-      font-size: 0.75rem;
-      color: #475569;
-      margin-bottom: 1.5rem;
+    /* 分析根拠 */
+    .basis { font-size: 0.82rem; color: #8b949e; line-height: 1.7; background: #0d1117; border-radius: 8px; padding: 12px 16px; }
+
+    /* PDF出力ボタン */
+    .export-btn {
+      background: #238636;
+      color: #fff;
+      border: none;
+      padding: 10px 22px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .2s;
+    }
+    .export-btn:hover { background: #2ea043; }
+    .export-btn:disabled { background: #21262d; color: #484f58; cursor: not-allowed; }
+
+    /* 印刷 / PDF 出力 */
+    @media print {
+      body { background: #fff !important; color: #111 !important; }
+      header, .market-panel, .upload-card, .loading, .error-msg, .export-btn { display: none !important; }
+      .container { max-width: 100%; padding: 0; }
+      #results { display: block !important; }
+      .result-card {
+        background: #fff !important;
+        border: 1px solid #ccc !important;
+        border-radius: 6px;
+        margin-bottom: 16px !important;
+        page-break-inside: avoid;
+        padding: 16px !important;
+      }
+      .result-card h2 { color: #222 !important; border-bottom: 1px solid #ddd; padding-bottom: 5px; margin-bottom: 12px !important; }
+      .situation, .basis, .scenario-list li, .watch-list li { color: #111 !important; }
+      .basis { background: #f5f5f5 !important; }
+      .scenario-card { background: #f9f9f9 !important; border: 1px solid #ddd !important; page-break-inside: avoid; }
+      .scenario-card.bullish { border-top: 3px solid #16a34a !important; }
+      .scenario-card.bearish { border-top: 3px solid #dc2626 !important; }
+      .scenario-card.neutral  { border-top: 3px solid #2563eb !important; }
+      .scenario-card.bullish .scenario-label { color: #16a34a !important; }
+      .scenario-card.bearish .scenario-label { color: #dc2626 !important; }
+      .scenario-card.neutral  .scenario-label { color: #2563eb !important; }
+      .scenario-section-title { color: #555 !important; }
+      .level-group.support h3  { color: #16a34a !important; }
+      .level-group.resistance h3 { color: #dc2626 !important; }
+      .level-tag { background: #f0f0f0 !important; color: #111 !important; }
+      .level-group.support    .level-tag { border-left: 3px solid #16a34a !important; }
+      .level-group.resistance .level-tag { border-left: 3px solid #dc2626 !important; }
+      .watch-list li { background: #f0f7ff !important; border-left: 3px solid #2563eb !important; color: #111 !important; }
+      .market-change.up   { color: #16a34a !important; }
+      .market-change.down { color: #dc2626 !important; }
+      .scenarios-grid { flex-wrap: wrap !important; }
+      .scenario-card { min-width: 30% !important; flex: 1 !important; }
+    }
+
+    /* エラー */
+    .error-msg {
+      background: #3d1c1c;
+      border: 1px solid #f85149;
+      border-radius: 8px;
+      padding: 14px 18px;
+      color: #f85149;
+      font-size: 0.88rem;
+      display: none;
+      margin-bottom: 16px;
     }
   </style>
 </head>
 <body>
 
-  <h1>Stock Report Analyzer</h1>
-  <p class="subtitle">PDF・テキストの投資レポートを Claude AI で分析</p>
+<header>
+  <h1>NASDAQ 100 テクニカル分析</h1>
+  <span>チャート PDF をアップロードして AI が今後のシナリオを分析</span>
+</header>
 
-  <div id="drop-zone">
-    <div class="icon">📄</div>
-    <p><strong>PDFをドラッグ&ドロップ</strong></p>
-    <p>または</p>
-    <label class="btn" for="file-input">ファイルを選択</label>
-    <input type="file" id="file-input" accept=".pdf,.txt" />
-    <p style="margin-top:0.75rem; font-size:0.8rem;">対応形式: PDF / TXT（最大 10MB）</p>
+<div class="container">
+
+  <!-- 現在値パネル -->
+  <div class="market-panel">
+    <div class="market-loading" id="marketLoading">市場データ取得中...</div>
+    <div class="market-inner" id="marketContent" style="display:none">
+      <div>
+        <div style="font-size:0.75rem;color:#8b949e;margin-bottom:2px;">NASDAQ 100</div>
+        <div class="market-price" id="mPrice">—</div>
+        <div class="market-change" id="mChange">—</div>
+      </div>
+      <div class="market-meta">
+        <div class="market-item"><label>始値</label><span id="mOpen">—</span></div>
+        <div class="market-item"><label>高値</label><span id="mHigh">—</span></div>
+        <div class="market-item"><label>安値</label><span id="mLow">—</span></div>
+        <div class="market-item"><label>MA5</label><span id="mMa5">—</span></div>
+        <div class="market-item"><label>MA20</label><span id="mMa20">—</span></div>
+        <div class="market-item"><label>MA50</label><span id="mMa50">—</span></div>
+      </div>
+      <button class="refresh-btn" onclick="loadMarketData()">更新</button>
+    </div>
   </div>
 
-  <div id="status">
+  <!-- アップロード -->
+  <div class="upload-card">
+    <h2>チャート PDF をアップロード</h2>
+    <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+      <div class="drop-icon">📊</div>
+      <p>PDF ファイルをドラッグ＆ドロップ<br>または クリックして選択</p>
+      <div class="file-selected" id="fileSelected"></div>
+    </div>
+    <input type="file" id="fileInput" accept=".pdf,application/pdf">
+    <button class="analyze-btn" id="analyzeBtn" disabled onclick="startAnalysis()">分析開始</button>
+  </div>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <!-- ローディング -->
+  <div class="loading" id="loading">
     <div class="spinner"></div>
-    <span id="status-text">分析中...</span>
+    <div>市場データを取得し、Claude AI が分析中です...</div>
+    <div style="font-size:0.8rem;margin-top:6px;color:#484f58;">チャート画像の解析に30〜60秒かかることがあります</div>
   </div>
 
-  <div id="dashboard">
-    <p class="source-label" id="source-label"></p>
+  <!-- 結果 -->
+  <div id="results">
 
-    <!-- Overall sentiment + summary -->
-    <div class="card">
-      <div class="card-title">全体サマリー</div>
-      <div class="sentiment-row" style="margin-bottom:0.75rem;">
-        <span class="card-title" style="margin:0;">全体センチメント</span>
-        <span id="overall-sentiment" class="badge">-</span>
-      </div>
-      <p class="summary-text" id="summary-text"></p>
+    <div class="result-card">
+      <h2>現状サマリー</h2>
+      <div class="situation" id="rSituation"></div>
     </div>
 
-    <!-- Stocks -->
-    <div class="card" id="stocks-card">
-      <div class="card-title">銘柄分析</div>
-      <table>
-        <thead>
-          <tr>
-            <th>ティッカー / 企業名</th>
-            <th>センチメント</th>
-            <th>確信度</th>
-            <th>根拠</th>
-          </tr>
-        </thead>
-        <tbody id="stocks-body"></tbody>
-      </table>
+    <div class="result-card">
+      <h2>重要レベル</h2>
+      <div class="levels-grid">
+        <div class="level-group support">
+          <h3>サポート（支持線）</h3>
+          <div id="rSupport"></div>
+        </div>
+        <div class="level-group resistance">
+          <h3>レジスタンス（抵抗線）</h3>
+          <div id="rResistance"></div>
+        </div>
+      </div>
     </div>
 
-    <!-- Sectors & Risks side by side -->
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.25rem;">
-      <div class="card">
-        <div class="card-title">セクター</div>
-        <div class="tags" id="sectors-tags"></div>
-      </div>
-      <div class="card">
-        <div class="card-title">リスク要因</div>
-        <div class="tags" id="risk-tags"></div>
-      </div>
+    <div class="result-card">
+      <h2>シナリオ別予測</h2>
+      <div class="scenarios-grid" id="rScenarios"></div>
     </div>
+
+    <div class="result-card">
+      <h2>注目ポイント</h2>
+      <ul class="watch-list" id="rWatchPoints"></ul>
+    </div>
+
+    <div class="result-card">
+      <h2>分析根拠・注意事項</h2>
+      <div class="basis" id="rBasis"></div>
+    </div>
+
+    <div style="text-align:right; margin-bottom: 32px;">
+      <button class="export-btn" onclick="exportPdf()">📄 PDF として保存</button>
+    </div>
+
   </div>
+</div>
 
-  <script>
-    const dropZone = document.getElementById('drop-zone');
-    const fileInput = document.getElementById('file-input');
-    const status   = document.getElementById('status');
-    const statusText = document.getElementById('status-text');
-    const dashboard = document.getElementById('dashboard');
+<script>
+  const fmt = n => n != null ? n.toLocaleString('ja-JP', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '—';
 
-    // Drag & Drop
-    dropZone.addEventListener('dragover', e => {
-      e.preventDefault();
-      dropZone.classList.add('drag-over');
-    });
-    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
-    dropZone.addEventListener('drop', e => {
-      e.preventDefault();
-      dropZone.classList.remove('drag-over');
-      const file = e.dataTransfer.files[0];
-      if (file) uploadFile(file);
-    });
-    fileInput.addEventListener('change', () => {
-      if (fileInput.files[0]) uploadFile(fileInput.files[0]);
-    });
-
-    async function uploadFile(file) {
-      status.style.display = 'flex';
-      dashboard.style.display = 'none';
-      statusText.textContent = `"${file.name}" を分析中...`;
-
-      const form = new FormData();
-      form.append('file', file);
-
-      try {
-        const res = await fetch('/api/v1/analyze/file', { method: 'POST', body: form });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          throw new Error(err.detail || `HTTPエラー ${res.status}`);
-        }
-        const data = await res.json();
-        renderDashboard(data);
-      } catch (e) {
-        statusText.textContent = `エラー: ${e.message}`;
-      }
+  async function loadMarketData() {
+    document.getElementById('marketLoading').style.display = '';
+    document.getElementById('marketContent').style.display = 'none';
+    try {
+      const res = await fetch('/api/v1/market/nasdaq100');
+      if (!res.ok) throw new Error(await res.text());
+      const d = await res.json();
+      document.getElementById('mPrice').textContent = fmt(d.current_price);
+      const chEl = document.getElementById('mChange');
+      const sign = d.change >= 0 ? '+' : '';
+      chEl.textContent = `${sign}${fmt(d.change)} (${sign}${d.change_pct?.toFixed(2)}%)`;
+      chEl.className = `market-change ${d.change >= 0 ? 'up' : 'down'}`;
+      document.getElementById('mOpen').textContent = fmt(d.open_price);
+      document.getElementById('mHigh').textContent = fmt(d.high_price);
+      document.getElementById('mLow').textContent = fmt(d.low_price);
+      document.getElementById('mMa5').textContent = d.ma5 != null ? fmt(d.ma5) : '—';
+      document.getElementById('mMa20').textContent = d.ma20 != null ? fmt(d.ma20) : '—';
+      document.getElementById('mMa50').textContent = d.ma50 != null ? fmt(d.ma50) : '—';
+      document.getElementById('marketLoading').style.display = 'none';
+      document.getElementById('marketContent').style.display = '';
+    } catch (e) {
+      document.getElementById('marketLoading').textContent = '市場データの取得に失敗しました。しばらく後に更新してください。';
     }
+  }
 
-    const SENTIMENT_LABEL = { bullish: '強気 🟢', bearish: '弱気 🔴', neutral: '中立 🔵' };
+  const fileInput = document.getElementById('fileInput');
+  const dropZone = document.getElementById('dropZone');
+  let selectedFile = null;
 
-    function renderDashboard(data) {
-      status.style.display = 'none';
-      dashboard.style.display = 'block';
+  fileInput.addEventListener('change', () => handleFile(fileInput.files[0]));
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    handleFile(e.dataTransfer.files[0]);
+  });
 
-      // Source
-      document.getElementById('source-label').textContent =
-        data.source_filename ? `ソース: ${data.source_filename}` : '';
+  function handleFile(file) {
+    if (!file) return;
+    if (!file.name.endsWith('.pdf')) { showError('PDF ファイルのみ対応しています。'); return; }
+    selectedFile = file;
+    document.getElementById('fileSelected').textContent = `✓ ${file.name} (${(file.size/1024/1024).toFixed(2)} MB)`;
+    document.getElementById('analyzeBtn').disabled = false;
+    hideError();
+  }
 
-      // Overall sentiment
-      const oBadge = document.getElementById('overall-sentiment');
-      oBadge.textContent = SENTIMENT_LABEL[data.overall_sentiment] ?? data.overall_sentiment;
-      oBadge.className = `badge ${data.overall_sentiment}`;
-
-      // Summary
-      document.getElementById('summary-text').textContent = data.summary;
-
-      // Stocks
-      const tbody = document.getElementById('stocks-body');
-      tbody.innerHTML = '';
-      if (data.stocks.length === 0) {
-        document.getElementById('stocks-card').style.display = 'none';
-      } else {
-        document.getElementById('stocks-card').style.display = 'block';
-        data.stocks.forEach(s => {
-          const pct = Math.round(s.confidence * 100);
-          const tr = document.createElement('tr');
-          tr.innerHTML = `
-            <td>
-              <strong>${s.ticker}</strong><br>
-              <span style="color:#64748b;font-size:0.8rem;">${s.company_name ?? ''}</span>
-            </td>
-            <td><span class="badge ${s.sentiment}">${SENTIMENT_LABEL[s.sentiment] ?? s.sentiment}</span></td>
-            <td>
-              <div class="confidence-bar">
-                <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
-                <span class="bar-label">${pct}%</span>
-              </div>
-            </td>
-            <td>
-              <ul class="key-points">
-                ${s.key_points.map(p => `<li>${p}</li>`).join('')}
-              </ul>
-            </td>
-          `;
-          tbody.appendChild(tr);
-        });
+  async function startAnalysis() {
+    const file = selectedFile;
+    if (!file) return;
+    setLoading(true);
+    hideError();
+    document.getElementById('results').style.display = 'none';
+    const form = new FormData();
+    form.append('file', file);
+    try {
+      const res = await fetch('/api/v1/analyze/nasdaq', { method: 'POST', body: form });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || res.statusText);
       }
-
-      // Sectors
-      const sectorsEl = document.getElementById('sectors-tags');
-      sectorsEl.innerHTML = data.sectors.length
-        ? data.sectors.map(s => `<span class="tag">${s}</span>`).join('')
-        : '<span style="color:#475569">情報なし</span>';
-
-      // Risks
-      const risksEl = document.getElementById('risk-tags');
-      risksEl.innerHTML = data.risk_factors.length
-        ? data.risk_factors.map(r => `<span class="tag risk">${r}</span>`).join('')
-        : '<span style="color:#475569">情報なし</span>';
+      renderResults(await res.json());
+    } catch (e) {
+      showError(`エラー: ${e.message}`);
+    } finally {
+      setLoading(false);
     }
-  </script>
+  }
+
+  function renderResults(d) {
+    document.getElementById('rSituation').textContent = d.current_situation;
+
+    const sup = d.key_levels?.support ?? [];
+    const res = d.key_levels?.resistance ?? [];
+    document.getElementById('rSupport').innerHTML = sup.map(v => `<span class="level-tag">${v}</span>`).join('') || '<span style="color:#8b949e">—</span>';
+    document.getElementById('rResistance').innerHTML = res.map(v => `<span class="level-tag">${v}</span>`).join('') || '<span style="color:#8b949e">—</span>';
+
+    const scenClass = { '強気': 'bullish', '弱気': 'bearish', '中立': 'neutral' };
+    document.getElementById('rScenarios').innerHTML = (d.scenarios ?? []).map(s => `
+      <div class="scenario-card ${scenClass[s.label] ?? 'neutral'}">
+        <div class="scenario-header">
+          <span class="scenario-label">${s.label}シナリオ</span>
+          <span class="scenario-prob">${s.probability}<span>%</span></span>
+        </div>
+        <div class="scenario-target">ターゲット: <strong>${s.target_range}</strong></div>
+        <div class="scenario-section-title">実現条件</div>
+        <ul class="scenario-list">${(s.conditions ?? []).map(c => `<li>${c}</li>`).join('')}</ul>
+        <div class="scenario-section-title">主なリスク</div>
+        <ul class="scenario-list">${(s.key_risks ?? []).map(r => `<li>${r}</li>`).join('')}</ul>
+      </div>
+    `).join('');
+
+    document.getElementById('rWatchPoints').innerHTML = (d.recommended_watch_points ?? []).map(p => `<li>${p}</li>`).join('');
+    document.getElementById('rBasis').textContent = d.analysis_basis;
+
+    document.getElementById('results').style.display = 'block';
+    document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function setLoading(on) {
+    document.getElementById('loading').style.display = on ? 'block' : 'none';
+    document.getElementById('analyzeBtn').disabled = on;
+  }
+  function showError(msg) {
+    const el = document.getElementById('errorMsg');
+    el.textContent = msg;
+    el.style.display = 'block';
+  }
+  function hideError() {
+    document.getElementById('errorMsg').style.display = 'none';
+  }
+
+  function exportPdf() {
+    window.print();
+  }
+
+  loadMarketData();
+</script>
 </body>
 </html>

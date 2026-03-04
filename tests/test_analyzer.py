@@ -2,13 +2,62 @@
 基本的な動作確認テスト。
 実行前に .env ファイルに ANTHROPIC_API_KEY を設定してください。
 """
+import io
 import pytest
+from datetime import datetime, timezone
 from fastapi.testclient import TestClient
 from unittest.mock import AsyncMock, patch
 from app.main import app
-from app.models.analysis import AnalysisResult, Sentiment
+from app.models.analysis import MarketData, Scenario, TechnicalAnalysisResult
 
 client = TestClient(app)
+
+MOCK_MARKET = MarketData(
+    current_price=19850.0,
+    open_price=19700.0,
+    high_price=19920.0,
+    low_price=19650.0,
+    prev_close=19700.0,
+    change=150.0,
+    change_pct=0.76,
+    volume=0,
+    ma5=19800.0,
+    ma20=19500.0,
+    ma50=19000.0,
+    recent_closes=[19000.0, 19200.0, 19500.0, 19700.0, 19850.0],
+    as_of=datetime.now(timezone.utc).isoformat(),
+)
+
+MOCK_RESULT = TechnicalAnalysisResult(
+    market_data=MOCK_MARKET,
+    current_situation="NASDAQ 100 は上昇トレンドを維持しており、短期的には強気の展開が続いている。",
+    key_levels={"support": ["19,500", "19,000"], "resistance": ["20,000", "20,500"]},
+    scenarios=[
+        Scenario(
+            label="強気",
+            probability=40,
+            target_range="20,000〜20,500",
+            conditions=["20,000 を明確に突破"],
+            key_risks=["過熱感による調整"],
+        ),
+        Scenario(
+            label="弱気",
+            probability=35,
+            target_range="19,000〜19,500",
+            conditions=["19,500 を割り込む"],
+            key_risks=["下落が加速するリスク"],
+        ),
+        Scenario(
+            label="中立",
+            probability=25,
+            target_range="19,500〜20,000",
+            conditions=["レンジ内での推移"],
+            key_risks=["方向感の欠如"],
+        ),
+    ],
+    recommended_watch_points=["20,000 の節目突破の有無", "出来高の変化"],
+    analysis_basis="アップロードされたチャートと当日の値動きを基に分析。",
+)
 
 
 def test_health():
@@ -17,36 +66,34 @@ def test_health():
     assert response.json() == {"status": "ok"}
 
 
-MOCK_RESULT = AnalysisResult(
-    summary="テスト用レポート要約",
-    overall_sentiment=Sentiment.BULLISH,
-    stocks=[],
-    sectors=["テクノロジー"],
-    risk_factors=["金利上昇リスク"],
-    source_filename=None,
-)
+@patch("app.api.routes.analyze.fetch_nasdaq100_data", new_callable=AsyncMock, return_value=MOCK_MARKET)
+def test_get_market_data(mock_market):
+    response = client.get("/api/v1/market/nasdaq100")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["current_price"] == 19850.0
+    assert data["symbol"] == "^NDX"
 
 
-@patch("app.api.routes.analyze.analyze_report", new_callable=AsyncMock, return_value=MOCK_RESULT)
-def test_analyze_text(mock_analyze):
+@patch("app.api.routes.analyze.fetch_nasdaq100_data", new_callable=AsyncMock, return_value=MOCK_MARKET)
+@patch("app.api.routes.analyze.analyze_nasdaq", new_callable=AsyncMock, return_value=MOCK_RESULT)
+@patch("app.api.routes.analyze.extract_from_pdf", new_callable=AsyncMock, return_value=("テスト分析テキスト", ["base64imagedata"]))
+def test_analyze_nasdaq_pdf(mock_extract, mock_analyze, mock_market):
+    pdf_bytes = b"%PDF-1.4 dummy pdf content"
     response = client.post(
-        "/api/v1/analyze/text",
-        json={"text": "Appleの業績は好調で、今後も成長が期待される。"},
+        "/api/v1/analyze/nasdaq",
+        files={"file": ("chart.pdf", pdf_bytes, "application/pdf")},
     )
     assert response.status_code == 200
     data = response.json()
-    assert data["overall_sentiment"] == "bullish"
-    assert data["summary"] == "テスト用レポート要約"
+    assert "current_situation" in data
+    assert "scenarios" in data
+    assert len(data["scenarios"]) == 3
 
 
-def test_analyze_text_empty():
-    response = client.post("/api/v1/analyze/text", json={"text": "   "})
-    assert response.status_code == 422
-
-
-def test_analyze_file_unsupported_type():
+def test_analyze_unsupported_type():
     response = client.post(
-        "/api/v1/analyze/file",
+        "/api/v1/analyze/nasdaq",
         files={"file": ("report.docx", b"dummy", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
     )
     assert response.status_code == 415
